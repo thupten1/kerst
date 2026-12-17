@@ -15,7 +15,7 @@
     font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
     -webkit-tap-highlight-color: transparent; user-select: none; touch-action: manipulation;
   }
-  #scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; outline: none; }
+  #scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; outline: none; touch-action: none; }
   #fx { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 60; }
 
   .vignette {
@@ -122,7 +122,7 @@
   <h1 id="title">Find your gifts</h1>
   <p class="sub" id="sub"></p>
 </div>
-<div class="ui bottom"><p class="hint" id="hint" aria-live="polite">Tap a gift</p></div>
+<div class="ui bottom"><p class="hint" id="hint" aria-live="polite">Tap a gift · swipe to look around</p></div>
 <p class="credit">3D models: <a href="https://sketchfab.com/3d-models/stylized-christmas-pack-ea57b1cc9a1644229d2b1aef1901ca3a" target="_blank" rel="noopener">Stylized Christmas Pack</a> by WillowBoxArt, CC BY 4.0</p>
 
 <div class="count" id="count" aria-hidden="true"></div>
@@ -329,8 +329,8 @@ for (const [x, z, r, h] of [[-9, -9, 7, 1.6], [8, -11, 9, 2.2], [0, -17, 12, 3],
 
 // vallende sneeuw
 const dot = (() => { const c = document.createElement("canvas"); c.width = c.height = 32; const g = c.getContext("2d"), r = g.createRadialGradient(16, 16, 0, 16, 16, 16); r.addColorStop(0, "#fff"); r.addColorStop(.5, "rgba(255,255,255,.75)"); r.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = r; g.fillRect(0, 0, 32, 32); return new THREE.CanvasTexture(c); })();
-const SNOW = RM ? 300 : 1400, snowPos = new Float32Array(SNOW * 3), snowVel = new Float32Array(SNOW);
-for (let i = 0; i < SNOW; i++) { snowPos[i * 3] = rnd(-14, 14); snowPos[i * 3 + 1] = rnd(0, 12); snowPos[i * 3 + 2] = rnd(-12, 13); snowVel[i] = rnd(.5, 1.5); }
+const SNOW = RM ? 400 : 2000, snowPos = new Float32Array(SNOW * 3), snowVel = new Float32Array(SNOW);
+for (let i = 0; i < SNOW; i++) { snowPos[i * 3] = rnd(-18, 18); snowPos[i * 3 + 1] = rnd(0, 12); snowPos[i * 3 + 2] = rnd(-18, 18); snowVel[i] = rnd(.5, 1.5); }
 const snowGeo = new THREE.BufferGeometry(); snowGeo.setAttribute("position", new THREE.BufferAttribute(snowPos, 3));
 const snow = new THREE.Points(snowGeo, new THREE.PointsMaterial({ map: dot, size: .11, transparent: true, opacity: .9, depthWrite: false, color: 0xffffff }));
 snow.frustumCulled = false; scene.add(snow);
@@ -449,6 +449,15 @@ function trackPoint(s, out) {
   out.set(x, .05 * trackK, z); return Math.atan2(tz, -tx);     // de loc kijkt in het model naar -x
 }
 
+/* ---------- rondkijken: camera draait om de boom (swipen / slepen) ---------- */
+const YAW_MAX = 1.05;                  // ~60° naar links en rechts
+let yaw = 0, yawVel = 0;
+const yAxis = new THREE.Vector3(0, 1, 0);
+function camPos(out, swayAmt, t = 0) {  // camerapositie bij de huidige draaihoek
+  out.set(Math.sin(t * .22) * .7 * swayAmt, camBase.y - camTarget.y + Math.sin(t * .31) * .12 * swayAmt, camBase.z);
+  return out.applyAxisAngle(yAxis, yaw).add(camTarget);
+}
+
 /* ---------- spelverloop ---------- */
 let phase = "loading", gen = 0, attempt = 0, found = 0, hits = [], current = null, taps = 0, heat = 0, shake = 0, rumble = 0, party = 0, dark = 0, sel = -1;
 const holdBase = new THREE.Vector3();
@@ -473,12 +482,14 @@ function holdPoint(g) {            // plek vlak voor de camera waar het gekozen 
   const tan = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
   const size = Math.max(.62, g.userData.height);
   const D = size / (.34 * 2 * tan * Math.min(1, camera.aspect));
-  return new THREE.Vector3().subVectors(camTarget, camBase).normalize().multiplyScalar(D).add(camBase).add(new THREE.Vector3(0, -g.userData.height / 2, 0));
+  const base = camPos(new THREE.Vector3(), 0);
+  return new THREE.Vector3().subVectors(camTarget, base).normalize().multiplyScalar(D).add(base).add(new THREE.Vector3(0, -g.userData.height / 2, 0));
 }
 
 async function pick(g) {
   if (phase !== "choose" || !g.userData.alive) return;
   phase = "fly"; current = g; taps = 0; heat = 0; attempt++;
+  yaw = Math.max(-YAW_MAX, Math.min(YAW_MAX, yaw)); yawVel = 0;   // camera staat stil terwijl het cadeau aanvliegt
   bell(0); say("This one? Exciting…");
   const from = g.position.clone(), to = holdPoint(g), r0 = g.rotation.y;
   await tween(950, k => { g.position.lerpVectors(from, to, k); g.position.y += Math.sin(k * Math.PI) * .5; g.rotation.y = r0 + k * Math.PI * 2; });
@@ -539,7 +550,7 @@ function reset() {
   gen++; tweens.clear(); bits = []; current = null; taps = 0; heat = 0; shake = 0; rumble = 0; party = 0; dark = 0; sel = -1;
   present.classList.remove("show"); document.body.classList.remove("done");
   for (const g of gifts) { const h = g.userData.home; g.visible = true; g.userData.alive = true; g.position.set(h.x, 0, h.z); g.rotation.set(0, h.r, 0); g.scale.setScalar(h.s); }
-  $("sub").textContent = SUB0; hint.textContent = "Tap a gift";
+  $("sub").textContent = SUB0; hint.textContent = "Tap a gift · swipe to look around";
   newRound(); phase = "choose";
 }
 function nextGift() {                         // back to the tree for the next gift
@@ -557,16 +568,47 @@ function giftAt(e) {
   const hit = ray.intersectObjects(alive(), true)[0]; if (!hit) return null;
   let o = hit.object; while (o && !gifts.includes(o)) o = o.parent; return o;
 }
+// Tik = cadeau kiezen; horizontaal vegen = rondkijken. Pas bij loslaten beslissen we welke van de twee het was.
+let drag = null;                       // { id, x0, y0, x, t, moved }
+const DRAG_PX = 10;
+const yawPerPx = () => 2.6 / Math.max(320, Math.min(W, 900));   // één schermbreedte vegen ≈ 150°
 canvas.addEventListener("pointerdown", e => {
   audio();
-  if (phase === "choose") { const g = giftAt(e); if (g) pick(g); }
-  else if (phase === "held") tapHeld();
+  if (phase === "held") { tapHeld(); return; }
+  if (drag) return;                                               // tweede vinger negeren
+  drag = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, t: performance.now(), moved: false };
+  yawVel = 0;
+  try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
 });
 canvas.addEventListener("pointermove", e => {
+  if (drag && e.pointerId === drag.id) {
+    if (!drag.moved && Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) > DRAG_PX) { drag.moved = true; sel = -1; }
+    if (drag.moved && (phase === "choose" || phase === "loading")) {
+      const now = performance.now(), dx = e.clientX - drag.x, dt = Math.max(1, now - drag.t);
+      const d = -dx * yawPerPx();
+      // zachte rand: hoe verder je draait, hoe stroever het gaat
+      const over = Math.max(0, Math.abs(yaw) - YAW_MAX * .8) / (YAW_MAX * .2);
+      yaw += d * (Math.sign(d) === Math.sign(yaw) ? Math.max(.15, 1 - over) : 1);
+      yawVel = yawVel * .6 + (d / dt * 16.7) * .4;               // per frame (60 fps)
+      drag.t = now;
+    }
+    drag.x = e.clientX;
+    canvas.style.cursor = drag.moved ? "grabbing" : canvas.style.cursor;
+    return;
+  }
   if (e.pointerType !== "mouse") return;
   const g = phase === "choose" ? giftAt(e) : null;
-  sel = g ? gifts.indexOf(g) : -1; canvas.style.cursor = g || phase === "held" ? "pointer" : "default";
+  sel = g ? gifts.indexOf(g) : -1; canvas.style.cursor = g || phase === "held" ? "pointer" : "grab";
 });
+function endDrag(e, cancelled) {
+  if (!drag || e.pointerId !== drag.id) return;
+  const wasTap = !drag.moved && !cancelled;
+  if (performance.now() - drag.t > 90) yawVel = 0;                // vinger stilgehouden voor loslaten: geen naglijden
+  drag = null; canvas.style.cursor = "grab";
+  if (wasTap && phase === "choose") { const g = giftAt(e); if (g) pick(g); }
+}
+canvas.addEventListener("pointerup", e => endDrag(e, false));
+canvas.addEventListener("pointercancel", e => endDrag(e, true));
 canvas.addEventListener("keydown", e => {
   if (e.key === "Enter" || e.key === " ") { e.preventDefault(); if (phase === "held") tapHeld(); else if (phase === "choose") pick(gifts[sel] && gifts[sel].userData.alive ? gifts[sel] : alive()[0]); }
   else if ((e.key === "ArrowRight" || e.key === "ArrowLeft") && phase === "choose") {
@@ -583,15 +625,21 @@ function frame(now) {
 
   // camera wiegt zachtjes; staat stil zodra er een cadeau is gekozen
   sway += ((phase === "choose" || phase === "loading" ? 1 : 0) - sway) * Math.min(1, dt * 3);
-  camera.position.set(camBase.x + Math.sin(T * .22) * .7 * sway, camBase.y + Math.sin(T * .31) * .12 * sway, camBase.z);
+  // rondkijken: naglijden na het vegen en terugveren binnen de grenzen
+  if (!drag) {
+    if (phase === "choose" || phase === "loading") { yaw += yawVel * dt * 60; yawVel *= Math.pow(.93, dt * 60); } else yawVel = 0;
+    const lim = Math.max(-YAW_MAX, Math.min(YAW_MAX, yaw));
+    if (lim !== yaw) { yaw += (lim - yaw) * Math.min(1, dt * 8); yawVel *= .5; }
+  }
+  camPos(camera.position, sway, T);
   camera.lookAt(camTarget);
 
   // sneeuw
   for (let i = 0; i < SNOW; i++) {
     snowPos[i * 3 + 1] -= snowVel[i] * dt * (1 + rumble * 2);
     snowPos[i * 3] += Math.sin(T * .7 + i) * dt * .25 + rumble * dt * 3;
-    if (snowPos[i * 3 + 1] < 0) { snowPos[i * 3 + 1] = 12; snowPos[i * 3] = rnd(-14, 14); }
-    if (snowPos[i * 3] > 14) snowPos[i * 3] = -14;
+    if (snowPos[i * 3 + 1] < 0) { snowPos[i * 3 + 1] = 12; snowPos[i * 3] = rnd(-18, 18); }
+    if (snowPos[i * 3] > 18) snowPos[i * 3] = -18;
   }
   snowGeo.attributes.position.needsUpdate = true;
 
