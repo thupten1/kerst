@@ -1,0 +1,634 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Find your gifts</title>
+<meta name="description" content="There are gifts for you under the Christmas tree. Can you find them?">
+<meta name="theme-color" content="#060b1f">
+<style>
+  :root { --gold: #f6cf6a; --gold-d: #c58f24; --gold-l: #fff0bd; --cream: #fff6e5; --ink: #3a1a1f; --red: #d42a3c; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; overflow: hidden; background: #060b1f; color: var(--cream);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    -webkit-tap-highlight-color: transparent; user-select: none; touch-action: manipulation;
+  }
+  #scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; outline: none; }
+  #fx { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 60; }
+
+  .vignette {
+    position: fixed; inset: 0; z-index: 5; pointer-events: none;
+    background: radial-gradient(circle at 50% 50%, transparent 0 20%, rgba(2,4,14,.93) 72%);
+    opacity: 0; transition: opacity .8s ease;
+  }
+  .flash { position: fixed; inset: 0; z-index: 70; pointer-events: none; background: #fffbe8; opacity: 0; }
+  .flash.go { animation: flash .9s ease-out; }
+  @keyframes flash { 0% { opacity: 0; } 12% { opacity: .95; } 100% { opacity: 0; } }
+
+  .ui { position: fixed; left: 0; right: 0; z-index: 10; text-align: center; pointer-events: none; padding: 0 16px; transition: opacity .6s; }
+  .ui.top { top: max(14px, env(safe-area-inset-top)); }
+  .ui.bottom { bottom: calc(34px + env(safe-area-inset-bottom)); }
+  h1 {
+    margin: 0 0 4px; font-family: Georgia, "Palatino Linotype", serif; font-style: italic; font-weight: 400;
+    font-size: clamp(1.5rem, 5.6vw, 2.6rem); line-height: 1.12; text-wrap: balance;
+    text-shadow: 0 2px 14px rgba(0,0,0,.75), 0 0 30px rgba(246,207,106,.35);
+  }
+  .sub { margin: 0; font-size: clamp(.9rem, 3.2vw, 1.05rem); opacity: .9; text-shadow: 0 1px 8px rgba(0,0,0,.8); }
+  .hint {
+    display: inline-block; margin: 0; padding: .5em 1.1em; border-radius: 999px;
+    font-size: clamp(1rem, 4vw, 1.2rem); font-weight: 600;
+    background: rgba(6,11,31,.62); border: 1px solid rgba(255,240,189,.35);
+    backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+  }
+  .hint.pop { animation: pop .45s cubic-bezier(.3,1.6,.5,1); }
+  @keyframes pop { 0% { transform: scale(.7); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+
+  .credit { position: fixed; z-index: 10; left: 0; right: 0; bottom: calc(8px + env(safe-area-inset-bottom)); text-align: center; font-size: .68rem; opacity: .6; }
+  .credit a { color: inherit; }
+
+  /* laden */
+  .loader { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; background: radial-gradient(circle at 50% 60%, #1a2a5a, #060b1f 70%); transition: opacity .8s, visibility 0s .8s; }
+  .loader.gone { opacity: 0; visibility: hidden; }
+  .loader p { margin: 0 0 14px; font-family: Georgia, serif; font-style: italic; font-size: 1.25rem; }
+  .bar { width: min(70vw, 280px); height: 8px; border-radius: 99px; background: rgba(255,255,255,.15); overflow: hidden; }
+  .bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--gold-d), var(--gold-l)); transition: width .2s; }
+
+  /* aftellen + "mis"-melding */
+  .count {
+    position: fixed; inset: 0; z-index: 40; pointer-events: none; display: grid; place-items: center;
+    font-family: Georgia, serif; font-weight: 700; font-size: 46vmin; line-height: 1; color: var(--gold-l);
+    text-shadow: 0 0 40px rgba(255,220,130,.95), 0 0 120px rgba(255,200,90,.6); opacity: 0;
+  }
+  .count.tick { animation: tick .9s ease-out; }
+  @keyframes tick { 0% { transform: scale(2.4); opacity: 0; } 22% { transform: scale(1); opacity: 1; } 70% { transform: scale(.94); opacity: 1; } 100% { transform: scale(.6); opacity: 0; } }
+  .oops { position: fixed; left: 50%; top: 46%; z-index: 45; pointer-events: none; text-align: center; width: min(86vw, 22rem); transform: translate(-50%, -50%) scale(.3); opacity: 0; }
+  .oops.go { animation: oops 2.3s cubic-bezier(.3,1.5,.5,1) forwards; }
+  .oops span { display: block; font-size: 5.5rem; line-height: 1.1; }
+  .oops b { display: inline-block; margin-top: .4rem; padding: .5em 1em; border-radius: 14px; background: rgba(6,11,31,.8); border: 1px solid rgba(255,255,255,.25); font-size: 1.1rem; }
+  @keyframes oops { 0% { transform: translate(-50%, -50%) scale(.3); opacity: 0; } 14% { transform: translate(-50%, -50%) scale(1); opacity: 1; } 82% { transform: translate(-50%, -50%) scale(1); opacity: 1; } 100% { transform: translate(-50%, -60%) scale(.9); opacity: 0; } }
+
+  /* het cadeau zelf */
+  .present {
+    position: fixed; left: 50%; top: 46%; z-index: 65; width: min(88vw, 23rem); padding: 1.5rem 1.4rem 1.3rem;
+    color: var(--ink); text-align: center; background: var(--cream); border-radius: 18px;
+    box-shadow: 0 0 0 5px var(--gold), 0 0 70px 14px rgba(255,220,130,.6), 0 30px 60px rgba(0,0,0,.6);
+    transform: translate(-50%, -30%) scale(.05) rotate(-14deg); opacity: 0; visibility: hidden;
+    transition: transform 1.25s cubic-bezier(.2,1.35,.35,1), opacity .5s, visibility 0s 1.25s; user-select: text;
+  }
+  .present.show { transform: translate(-50%, -50%) scale(1) rotate(0); opacity: 1; visibility: visible; transition: transform 1.25s cubic-bezier(.2,1.35,.35,1), opacity .5s, visibility 0s; }
+  .present::before { content: ""; position: absolute; inset: 9px; border: 2px dashed rgba(212,42,60,.35); border-radius: 11px; pointer-events: none; }
+  .present { max-height: 94vh; overflow: auto; }
+  .p-img { display: block; width: 100%; max-height: 32vh; object-fit: contain; background: #fff; border-radius: 12px; padding: 8px; }
+  .p-img[hidden], .also[hidden] { display: none; }
+  .also { display: grid; gap: .4rem; margin: 0 0 1rem; text-align: left; }
+  .also small { font-size: .7rem; letter-spacing: .16em; text-transform: uppercase; opacity: .6; text-align: center; }
+  .also div { display: flex; align-items: center; gap: .7rem; padding: .4rem .6rem; background: #fff; border-radius: 12px; font-size: .92rem; font-weight: 600; }
+  .also img { width: 84px; height: 52px; object-fit: contain; flex: none; }
+  .p-emoji { font-size: 4rem; line-height: 1; display: inline-block; }
+  .present.show .p-emoji { animation: wiggle 2.4s ease-in-out 1.2s infinite; }
+  @keyframes wiggle { 0%, 100% { transform: rotate(-7deg) scale(1); } 50% { transform: rotate(7deg) scale(1.1); } }
+  .p-greet { margin: .5rem 0 .1rem; font-family: Georgia, serif; font-style: italic; font-size: 1.15rem; color: var(--red); }
+  .p-label { margin: 0; font-size: .74rem; letter-spacing: .2em; text-transform: uppercase; opacity: .6; }
+  .present h2 { margin: .35rem 0 .5rem; font-family: Georgia, serif; font-size: clamp(1.5rem, 6.4vw, 2rem); line-height: 1.15; text-wrap: balance; color: #a3142a; }
+  .p-text { margin: 0 0 .8rem; font-size: 1.02rem; line-height: 1.5; }
+  .p-from { margin: 0 0 1rem; font-family: Georgia, serif; font-style: italic; opacity: .8; }
+  .again { position: relative; font: inherit; font-weight: 600; cursor: pointer; padding: .6rem 1.2rem; border-radius: 999px; border: 0; color: var(--cream); background: #128a55; box-shadow: 0 4px 0 #0a5a37; }
+  .again:active { transform: translateY(2px); box-shadow: 0 2px 0 #0a5a37; }
+  .again:focus-visible, .sound:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
+  .sound { position: fixed; z-index: 80; top: max(10px, env(safe-area-inset-top)); right: 12px; width: 42px; height: 42px; border-radius: 50%; border: 1px solid rgba(255,255,255,.3); background: rgba(6,11,31,.6); color: var(--cream); font-size: 1.15rem; cursor: pointer; }
+
+  body.done .ui { opacity: 0; }
+  @media (prefers-reduced-motion: reduce) { .present, .present.show { transition: opacity .4s; transform: translate(-50%, -50%); } }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+
+<canvas id="scene" tabindex="0" aria-label="Christmas tree with gifts. Use the arrow keys and Enter to pick a gift."></canvas>
+<div class="vignette" id="vignette" aria-hidden="true"></div>
+
+<div class="loader" id="loader"><div><p>Setting up the Christmas tree…</p><div class="bar"><i id="bar"></i></div></div></div>
+
+<button class="sound" id="sound" type="button" aria-label="Turn sound off" aria-pressed="true">🔔</button>
+
+<div class="ui top">
+  <h1 id="title">Find your gifts</h1>
+  <p class="sub" id="sub"></p>
+</div>
+<div class="ui bottom"><p class="hint" id="hint" aria-live="polite">Tap a gift</p></div>
+<p class="credit">3D models: <a href="https://sketchfab.com/3d-models/stylized-christmas-pack-ea57b1cc9a1644229d2b1aef1901ca3a" target="_blank" rel="noopener">Stylized Christmas Pack</a> by WillowBoxArt, CC BY 4.0</p>
+
+<div class="count" id="count" aria-hidden="true"></div>
+<div class="oops" id="oops" aria-hidden="true"><span id="oopsEmoji"></span><b id="oopsText"></b></div>
+<div class="flash" id="flash" aria-hidden="true"></div>
+
+<section class="present" id="present" aria-live="polite">
+  <div class="p-emoji" id="pEmoji"></div>
+  <img class="p-img" id="pImg" alt="" hidden>
+  <p class="p-greet" id="pGreet"></p>
+  <p class="p-label" id="pLabel">Your gift</p>
+  <h2 id="pTitle"></h2>
+  <p class="p-text" id="pText"></p>
+  <div class="also" id="also" hidden></div>
+  <p class="p-from" id="pFrom"></p>
+  <button class="again" id="again" type="button">Play again</button>
+</section>
+
+<canvas id="fx" aria-hidden="true"></canvas>
+
+<script type="module">
+/* ============================================================
+   EDIT YOUR GIFTS HERE
+   You can also set the names in the link, for example:
+   kerst.thupten.nl/?to=Barbara&from=Thupten
+   ============================================================ */
+const CONFIG = {
+  to:   "Barbara",                // who the gifts are for (may be empty)
+  from: "",                       // your name, shown as "With love, ..." (may be empty)
+  // The real gifts, in the order they are found. "image" is a file next to index.html.
+  gifts: [
+    { title: "Gisou Crème Brûlée Collection",
+      text:  "Honey infused hair perfume, lip oil and a honey glaze lip mask, with a crème brûlée twist.",
+      image: "gisou.webp", emoji: "🍯" },
+    { title: "Le Creuset Square Dish Set",
+      text:  "A set of two square stoneware dishes in Le Creuset's signature orange.",
+      image: "lecreuset.webp", emoji: "🧡" }
+  ],
+  // On which pick is each gift found? [] = surprise (the first on pick 2 or 3,
+  // the next one 1 or 2 picks later). Or fix it yourself, e.g. [2, 4].
+  hitOnPick: [],
+  // What is inside the wrong boxes
+  misses: [
+    ["🧦", "Santa's socks… not this one!"],
+    ["🪨", "A lump of coal. Try again!"],
+    ["❄️", "Just a little snow!"],
+    ["🥕", "The snowman's nose? Nope!"],
+    ["🍪", "Crumbs… someone got here first!"],
+    ["💨", "Completely empty!"],
+    ["🔔", "A tiny bell, but no gift."]
+  ]
+};
+
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+
+const qs = new URLSearchParams(location.search);
+for (const k of ["to", "from"]) if (qs.has(k)) CONFIG[k] = qs.get(k).slice(0, 80);
+const $ = id => document.getElementById(id);
+const RM = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const rnd = (a, b) => a + Math.random() * (b - a);
+
+/* ---------- texts ---------- */
+const name = CONFIG.to.trim(), PRIZES = CONFIG.gifts, many = PRIZES.length > 1;
+const NUM = ["No", "One", "Two", "Three", "Four", "Five"];
+const SUB0 = (NUM[PRIZES.length] || PRIZES.length) + " of these boxes " + (many ? "are" : "is") + " for you";
+$("title").textContent = (name ? name + ", find your gift" : "Find your gift") + (many ? "s" : "");
+$("sub").textContent = SUB0;
+$("pFrom").textContent = CONFIG.from.trim() ? "With love, " + CONFIG.from.trim() : "";
+if (!CONFIG.from.trim()) $("pFrom").style.display = "none";
+function showPrize(i, last) {                 // fills the card for gift number i
+  const p = PRIZES[i], img = $("pImg"), also = $("also");
+  $("pGreet").textContent = last ? "Merry Christmas" + (name ? ", " + name : "") + "!" : "Gift " + (i + 1) + " of " + PRIZES.length;
+  $("pLabel").textContent = many ? (last ? "Your last gift" : "Your first find") : "Your gift";
+  if (p.image) { img.src = p.image; img.alt = p.title; img.hidden = false; $("pEmoji").style.display = "none"; }
+  else { img.hidden = true; $("pEmoji").style.display = ""; $("pEmoji").textContent = p.emoji || "🎁"; }
+  $("pTitle").textContent = p.title; $("pText").textContent = p.text || ""; $("pText").style.display = p.text ? "" : "none";
+  also.replaceChildren(); also.hidden = !(last && i > 0);
+  if (!also.hidden) {
+    also.appendChild(Object.assign(document.createElement("small"), { textContent: "Also yours" }));
+    for (const q of PRIZES.slice(0, i)) {
+      const row = document.createElement("div");
+      if (q.image) row.appendChild(Object.assign(document.createElement("img"), { src: q.image, alt: "" }));
+      row.appendChild(Object.assign(document.createElement("span"), { textContent: q.title })); also.appendChild(row);
+    }
+  }
+  $("again").textContent = last ? "Play again" : "Find the next gift";
+}
+for (const p of PRIZES) if (p.image) new Image().src = p.image;      // preload
+const hint = $("hint"), count = $("count"), flash = $("flash"), present = $("present"), vignette = $("vignette");
+const restart = (el, cls) => { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); };
+const say = txt => { hint.textContent = txt; restart(hint, "pop"); };
+
+/* ---------- geluid (in de browser gemaakt, geen bestanden nodig) ---------- */
+let actx = null, muted = false;
+function audio() {
+  if (muted) return null;
+  try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === "suspended") actx.resume(); return actx; }
+  catch (e) { return null; }
+}
+function tone(freq, delay, dur, type, vol, slideTo) {
+  const a = audio(); if (!a) return;
+  const t = a.currentTime + delay, o = a.createOscillator(), g = a.createGain();
+  o.type = type || "sine"; o.frequency.setValueAtTime(freq, t);
+  if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol || 0.15, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g).connect(a.destination); o.start(t); o.stop(t + dur + 0.05);
+}
+const SCALE = [784, 988, 1175, 1568, 1976];
+const bell = n => { const f = SCALE[Math.min(n, SCALE.length - 1)]; tone(f, 0, .5, "sine", .16); tone(f * 2, 0, .35, "sine", .07); tone(f * 3, .01, .2, "sine", .03); };
+const thump = () => { tone(110, 0, .32, "sine", .5, 42); tone(55, 0, .4, "triangle", .25, 30); };
+const sad = () => { tone(392, 0, .28, "triangle", .14, 370); tone(349, .26, .28, "triangle", .14, 330); tone(294, .52, .6, "triangle", .14, 220); };
+const fanfare = () => { [523, 659, 784, 1047, 1319, 1568, 2093].forEach((f, i) => { tone(f, i * .07, 1.4, "triangle", .13); tone(f * 2, i * .07 + .02, .9, "sine", .04); }); tone(180, 0, .5, "sine", .5, 40); };
+$("sound").addEventListener("click", e => {
+  muted = !muted; const b = e.currentTarget;
+  b.textContent = muted ? "🔕" : "🔔"; b.setAttribute("aria-pressed", String(!muted)); b.setAttribute("aria-label", muted ? "Turn sound on" : "Turn sound off");
+});
+
+/* ---------- 2D-laag voor confetti en vonken ---------- */
+const fx = $("fx"), f = fx.getContext("2d");
+let W = innerWidth, H = innerHeight, bits = [];
+const COLORS = ["#f6cf6a", "#ffffff", "#2fc487", "#fff0bd", "#e4384f", "#7fb7ff"];
+function burst(x, y, n, power, spread) {
+  if (RM) n = Math.round(n / 4);
+  for (let i = 0; i < n; i++) {
+    const ang = -Math.PI / 2 + rnd(-spread, spread), sp = power * rnd(.35, 1);
+    bits.push({ x, y, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp, w: rnd(5, 11), h: rnd(8, 16), rot: rnd(0, 6.3), vr: rnd(-.25, .25), c: COLORS[i % COLORS.length], life: rnd(160, 300), g: .22, kind: Math.random() < .25 ? 1 : 0 });
+  }
+}
+function sparks(x, y, n, power, color) {
+  if (RM) n = Math.round(n / 3);
+  for (let i = 0; i < n; i++) {
+    const ang = rnd(0, 6.3), sp = power * rnd(.3, 1);
+    bits.push({ x, y, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp - 1, w: rnd(1.5, 3.8), rot: 0, vr: 0, c: color || (Math.random() < .7 ? "#fff0bd" : "#ffffff"), life: rnd(30, 60), max: 60, g: .04, kind: 2 });
+  }
+}
+function drawFx(dt) {
+  f.clearRect(0, 0, W, H);
+  for (let i = bits.length - 1; i >= 0; i--) {
+    const p = bits[i];
+    p.vy += p.g * dt; p.vx *= Math.pow(.985, dt); p.x += p.vx * dt; p.y += p.vy * dt; p.rot += p.vr * dt; p.life -= dt;
+    if (p.life <= 0 || p.y > H + 30) { bits.splice(i, 1); continue; }
+    if (p.kind === 2) { f.globalAlpha = Math.max(0, p.life / p.max); f.fillStyle = p.c; f.beginPath(); f.arc(p.x, p.y, p.w, 0, 6.3); f.fill(); }
+    else {
+      f.globalAlpha = Math.min(1, p.life / 40); f.fillStyle = p.c;
+      f.save(); f.translate(p.x, p.y); f.rotate(p.rot); f.scale(1, Math.cos(p.rot * 2.3));
+      if (p.kind === 1) { f.beginPath(); f.arc(0, 0, p.w / 2, 0, 6.3); f.fill(); } else f.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+      f.restore();
+    }
+  }
+  f.globalAlpha = 1;
+}
+
+/* ================= three.js ================= */
+const canvas = $("scene");
+let renderer;
+try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" }); }
+catch (e) { document.querySelector(".loader p").textContent = "This browser does not support 3D (WebGL)."; throw e; }
+const DPR = Math.min(window.devicePixelRatio || 1, 1.75);
+renderer.setPixelRatio(DPR);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.0;
+
+const scene = new THREE.Scene();
+{ // nachtlucht als verloop
+  const c = document.createElement("canvas"); c.width = 4; c.height = 256;
+  const g = c.getContext("2d"), gr = g.createLinearGradient(0, 0, 0, 256);
+  gr.addColorStop(0, "#03061a"); gr.addColorStop(.55, "#0b1640"); gr.addColorStop(1, "#2a3f86");
+  g.fillStyle = gr; g.fillRect(0, 0, 4, 256);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; scene.background = t;
+}
+scene.fog = new THREE.Fog(0x1b2a5e, 16, 46);
+
+const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 120);
+const camBase = new THREE.Vector3(0, 1.9, 12), camTarget = new THREE.Vector3(0, 2.45, 0);
+
+scene.add(new THREE.HemisphereLight(0x8fa6ff, 0x1a2046, .75));
+const moon = new THREE.DirectionalLight(0xb9c9ff, 1.0);
+moon.position.set(-6, 10, 7); moon.castShadow = true;
+moon.shadow.mapSize.set(1024, 1024);
+Object.assign(moon.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near: 1, far: 30 });
+moon.shadow.bias = -0.0015; moon.shadow.normalBias = 0.03;
+scene.add(moon);
+const warm = new THREE.PointLight(0xffc38a, 9, 16, 1.6); warm.position.set(0, 2.2, 3.4); scene.add(warm);
+const glowR = new THREE.PointLight(0xff5a4a, 3, 9, 1.8); glowR.position.set(-2.2, 1.2, 1.2); scene.add(glowR);
+const glowG = new THREE.PointLight(0x4dff9c, 3, 9, 1.8); glowG.position.set(2.2, 1.2, 1.2); scene.add(glowG);
+const spot = new THREE.PointLight(0xffe6ad, 0, 9, 1.4); scene.add(spot);
+
+// sneeuwgrond met heuvels
+const snowMat = new THREE.MeshStandardMaterial({ color: 0xc9d6f5, roughness: 1 });
+const ground = new THREE.Mesh(new THREE.CircleGeometry(60, 48), snowMat);
+ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+for (const [x, z, r, h] of [[-9, -9, 7, 1.6], [8, -11, 9, 2.2], [0, -17, 12, 3], [-15, -3, 6, 1.3], [15, -4, 7, 1.5]]) {
+  const m = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 12), snowMat);
+  m.scale.set(r, h, r); m.position.set(x, -h * .35, z); m.receiveShadow = true; scene.add(m);
+}
+
+// vallende sneeuw
+const dot = (() => { const c = document.createElement("canvas"); c.width = c.height = 32; const g = c.getContext("2d"), r = g.createRadialGradient(16, 16, 0, 16, 16, 16); r.addColorStop(0, "#fff"); r.addColorStop(.5, "rgba(255,255,255,.75)"); r.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = r; g.fillRect(0, 0, 32, 32); return new THREE.CanvasTexture(c); })();
+const SNOW = RM ? 300 : 1400, snowPos = new Float32Array(SNOW * 3), snowVel = new Float32Array(SNOW);
+for (let i = 0; i < SNOW; i++) { snowPos[i * 3] = rnd(-14, 14); snowPos[i * 3 + 1] = rnd(0, 12); snowPos[i * 3 + 2] = rnd(-12, 13); snowVel[i] = rnd(.5, 1.5); }
+const snowGeo = new THREE.BufferGeometry(); snowGeo.setAttribute("position", new THREE.BufferAttribute(snowPos, 3));
+const snow = new THREE.Points(snowGeo, new THREE.PointsMaterial({ map: dot, size: .11, transparent: true, opacity: .9, depthWrite: false, color: 0xffffff }));
+snow.frustumCulled = false; scene.add(snow);
+{ // sterren
+  const n = 350, p = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) { const a = rnd(0, 6.283), e = rnd(.08, 1.3), r = 90; p[i * 3] = Math.cos(a) * Math.cos(e) * r; p[i * 3 + 1] = Math.sin(e) * r; p[i * 3 + 2] = -Math.abs(Math.sin(a) * Math.cos(e) * r) - 5; }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(p, 3));
+  scene.add(new THREE.Points(g, new THREE.PointsMaterial({ map: dot, size: .9, transparent: true, opacity: .85, depthWrite: false, fog: false })));
+}
+
+// nabewerking: gloed rond de lampjes
+const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }));
+composer.addPass(new RenderPass(scene, camera));
+const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), .32, .45, 1.15);
+composer.addPass(bloom);
+composer.addPass(new OutputPass());
+
+function resize() {
+  W = innerWidth; H = innerHeight;
+  const d = Math.min(2, window.devicePixelRatio || 1);
+  fx.width = W * d; fx.height = H * d; f.setTransform(d, 0, 0, d, 0, 0);
+  renderer.setSize(W, H, false); composer.setPixelRatio(DPR); composer.setSize(W, H);
+  camera.aspect = W / H;
+  const tan = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  const wide = camera.aspect > 1;                                            // liggend scherm: iets verder weg en lager kijken
+  camTarget.y = wide ? 1.95 : 2.45;
+  camBase.z = Math.max(2.15 / (tan * camera.aspect) + 2.4, (wide ? 3.75 : 3.1) / tan + .4);   // cadeaus én hele boom in beeld
+  camera.updateProjectionMatrix();
+}
+addEventListener("resize", resize); resize();
+
+/* ---------- modellen laden en neerzetten ---------- */
+const gifts = [];
+let glowMat = null, train = null, trackK = 1.5;
+const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);
+const GLB_BYTES = 2700000;
+
+loader.load("kerst.glb", build, e => { $("bar").style.width = Math.min(100, 100 * e.loaded / (e.total || GLB_BYTES)) + "%"; },
+  err => { console.error(err); document.querySelector(".loader p").textContent = "Loading failed. Is kerst.glb next to index.html?"; });
+
+function build(gltf) {
+  const root = gltf.scene; scene.add(root); root.updateMatrixWorld(true);
+  let baseMat = null;
+  root.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; baseMat = baseMat || o.material; } });
+
+  // haalt een model uit de showroom-opstelling en zet het met de voet op (0,0,0) in een eigen groep
+  const box = new THREE.Box3(), cen = new THREE.Vector3();
+  function take(name, src) {
+    const o = (src || root).getObjectByName(name); if (!o) { console.warn("not found:", name); return new THREE.Group(); }
+    box.setFromObject(o); box.getCenter(cen);
+    const g = new THREE.Group(); g.position.set(cen.x, box.min.y, cen.z); scene.add(g); g.updateMatrixWorld(true);
+    g.attach(o); g.position.set(0, 0, 0); return g;
+  }
+  const place = (g, x, z, ry = 0, s = 1, y = 0) => { g.position.set(x, y, z); g.rotation.y = ry; g.scale.setScalar(s); return g; };
+
+  // de boom, met gloeiende lampjes en ster
+  const tree = take("WBA_Environment_ChristmasTree");
+  glowMat = baseMat.clone(); glowMat.emissive = new THREE.Color(0xffffff); glowMat.emissiveMap = baseMat.map; glowMat.emissiveIntensity = 2.4;
+  for (const n of ["WBA_Environment_ChristmasTree_Lights", "WBA_Environment_ChristmasTree_Star"])
+    tree.getObjectByName(n)?.traverse(o => { if (o.isMesh) { o.material = glowMat; o.castShadow = false; } });
+  // kale bomen op de achtergrond (alleen de boomvorm, zonder versiering)
+  const bare = tree.getObjectByName("WBA_Environment_ChristmasTree_Tree");
+  for (const [x, z, s, r] of [[-7.5, -6, 1.5, 1], [6.5, -7.5, 1.9, 2.2], [-12, -11, 2.3, .5], [11.5, -12, 2.1, 4], [-3.5, -12.5, 1.7, 3], [3, -14, 2.4, 5.2]]) {
+    const c = bare.clone(); bare.matrixWorld.decompose(c.position, c.quaternion, c.scale);
+    const g = new THREE.Group(); g.add(c); scene.add(g); place(g, x, z, r, s);
+  }
+  place(tree, 0, 0, 0, 1.5);
+
+  // treintje dat om de boom rijdt
+  place(take("WBA_Track_Oval_Full"), 0, 0, 0, trackK, .005);
+  train = [["WBA_Vehicle_Train_Engine", 0], ["WBA_Vehicle_Train_GiftCart", .61], ["WBA_Vehicle_Train_PassengerCart", 1.185]]
+    .map(([n, off]) => { const g = take(n); g.scale.setScalar(trackK); return { g, off: off * trackK }; });
+
+  // figuren en decor
+  place(take("WBA_Character_Santa"), 3.0, 1.5, -.45, 1.25);
+  place(take("WBA_Prop_GiftSack"), 4.3, 1.0, .4, 1.1);
+  place(take("WBA_Character_Elf"), -2.7, 2.1, .5, 1.25);
+  place(take("WBA_Character_Snowman"), -4.3, -.4, .45, 1.25);
+  place(take("WBA_Character_Gingerbread"), -3.9, 2.9, .6, .8);
+  place(take("WBA_Vehicle_SantaSleigh"), 5.6, -2.6, -1.15, 1.2);
+  place(take("WBA_Character_Reindeer"), 3.2, -3.4, -.9, 1.25);
+  const cane = take("WBA_Prop_CandyCane");
+  [[-3.1, 3.4, .3], [3.0, 3.5, -.4], [-5.4, 1.4, .8], [5.6, 2.4, -.9]].forEach(([x, z, r], i) => {
+    const c = i ? cane.clone() : cane; if (i) scene.add(c); place(c, x, z, r, 1.3);
+  });
+
+  // de cadeaus onder de boom
+  const spots = [
+    ["WBA_Prop_GiftBox_01", -1.25, 1.95, .35, 1.3], ["WBA_Prop_GiftBox_02", 0, 1.8, -.2, 1.35], ["WBA_Prop_GiftBox_03", 1.25, 1.95, .5, 1.3],
+    ["WBA_Prop_GiftBag_01", -1.85, 2.75, .4, 1.2], ["WBA_Prop_GiftBox_04", -.75, 2.75, -.3, 1.3], ["WBA_Prop_GiftBox_05", .15, 3.0, .6, 1.9],
+    ["WBA_Prop_GiftBag_02", .95, 2.8, -.25, 1.2], ["WBA_Prop_GiftBag_03", 1.9, 2.7, -.5, 1.2]
+  ];
+  spots.forEach(([n, x, z, r, s], i) => {
+    const g = place(take(n), x, z, r, s);
+    box.setFromObject(g);
+    g.userData = { i, home: { x, z, r, s }, height: box.max.y - box.min.y, alive: true, hover: 0 };
+    gifts.push(g);
+  });
+  scene.remove(root);          // wat we niet gebruiken blijft buiten beeld
+
+  renderer.compile(scene, camera);
+  $("loader").classList.add("gone");
+  phase = "choose";
+  window.kerst = { gifts, camera, pick, tapHeld, get phase() { return phase; } };
+}
+
+/* ---------- baan van het treintje (ovaal) ---------- */
+const tp = new THREE.Vector3();
+function trackPoint(s, out) {
+  const R = .623 * trackK, L = .592 * trackK, P = 4 * L + 2 * Math.PI * R;
+  s = ((s % P) + P) % P; let x, z, tx, tz;
+  if (s < 2 * L) { x = -L + s; z = R; tx = 1; tz = 0; }
+  else if (s < 2 * L + Math.PI * R) { const a = Math.PI / 2 - (s - 2 * L) / R; x = L + R * Math.cos(a); z = R * Math.sin(a); tx = Math.sin(a); tz = -Math.cos(a); }
+  else if (s < 4 * L + Math.PI * R) { x = L - (s - 2 * L - Math.PI * R); z = -R; tx = -1; tz = 0; }
+  else { const a = -Math.PI / 2 - (s - 4 * L - Math.PI * R) / R; x = -L + R * Math.cos(a); z = R * Math.sin(a); tx = Math.sin(a); tz = -Math.cos(a); }
+  out.set(x, .05 * trackK, z); return Math.atan2(tz, -tx);     // de loc kijkt in het model naar -x
+}
+
+/* ---------- spelverloop ---------- */
+let phase = "loading", gen = 0, attempt = 0, found = 0, hits = [], current = null, taps = 0, heat = 0, shake = 0, rumble = 0, party = 0, dark = 0, sel = -1;
+const holdBase = new THREE.Vector3();
+const tweens = new Set();
+const easeOut = k => 1 - Math.pow(1 - k, 3), easeIn = k => k * k * k;
+function tween(ms, fn, ease = easeOut) {
+  const my = gen;
+  return new Promise(res => { const t0 = performance.now(); const tw = now => { if (my !== gen) return tweens.delete(tw); const k = Math.min(1, (now - t0) / ms); fn(ease(k)); if (k >= 1) { tweens.delete(tw); res(); } }; tweens.add(tw); });
+}
+const wait = ms => new Promise(res => { const my = gen; setTimeout(() => { if (my === gen) res(); }, ms); });
+const alive = () => gifts.filter(g => g.userData.alive);
+function newRound() {
+  attempt = 0; found = 0; hits = [];
+  let t = 0;
+  PRIZES.forEach((_, i) => { t += i ? 1 + (Math.random() < .6 ? 1 : 0) : 2 + (Math.random() < .5 ? 1 : 0); hits.push(CONFIG.hitOnPick[i] | 0 || t); });
+}
+newRound();
+
+const v = new THREE.Vector3();
+function screenOf(obj, lift = 0) { obj.getWorldPosition(v); v.y += lift; v.project(camera); return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H }; }
+function holdPoint(g) {            // plek vlak voor de camera waar het gekozen cadeau komt te zweven
+  const tan = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  const size = Math.max(.62, g.userData.height);
+  const D = size / (.34 * 2 * tan * Math.min(1, camera.aspect));
+  return new THREE.Vector3().subVectors(camTarget, camBase).normalize().multiplyScalar(D).add(camBase).add(new THREE.Vector3(0, -g.userData.height / 2, 0));
+}
+
+async function pick(g) {
+  if (phase !== "choose" || !g.userData.alive) return;
+  phase = "fly"; current = g; taps = 0; heat = 0; attempt++;
+  bell(0); say("This one? Exciting…");
+  const from = g.position.clone(), to = holdPoint(g), r0 = g.rotation.y;
+  await tween(950, k => { g.position.lerpVectors(from, to, k); g.position.y += Math.sin(k * Math.PI) * .5; g.rotation.y = r0 + k * Math.PI * 2; });
+  holdBase.copy(to); phase = "held"; say("Tap to shake it!");
+}
+const STEPS = ["Do you hear something rattle?", "Something moved… again!", "Here we go…"];
+function tapHeld() {
+  if (phase !== "held") return;
+  taps++; heat = taps / 3; shake = .5 + taps * .25;
+  bell(taps); if (navigator.vibrate) navigator.vibrate(20 + taps * 15);
+  const p = screenOf(current, current.userData.height / 2); sparks(p.x, p.y, 10 + taps * 8, 4 + taps * 1.5);
+  say(STEPS[taps - 1]);
+  if (taps >= 3) countdown();
+}
+async function countdown() {
+  phase = "count"; dark = .9;
+  for (const [i, n] of [3, 2, 1].entries()) {
+    rumble = .35 + i * .3;
+    count.textContent = n; restart(count, "tick"); thump(); tone(300 + i * 120, 0, .25, "sine", .1);
+    if (navigator.vibrate) navigator.vibrate(60);
+    await wait(900);
+  }
+  count.classList.remove("tick");
+  const right = attempt >= hits[found] || alive().length <= PRIZES.length - found;
+  right ? win() : miss();
+}
+async function miss() {
+  phase = "result"; rumble = 0; dark = 0; heat = 0;
+  const g = current, p = screenOf(g, g.userData.height / 2), s0 = g.scale.x;
+  sad(); sparks(p.x, p.y, 60, 9, "#dfe8ff");
+  const m = CONFIG.misses[(attempt - 1) % CONFIG.misses.length];
+  $("oopsEmoji").textContent = m[0]; $("oopsText").textContent = m[1]; restart($("oops"), "go");
+  await tween(380, k => { g.scale.setScalar(s0 * (1 - k)); g.rotation.y += .4; }, easeIn);
+  g.visible = false; g.userData.alive = false; current = null;
+  const left = alive().length;
+  $("sub").textContent = left === 1 ? "Only one box left…" : left + " boxes left under the tree";
+  await wait(1500);
+  say("Pick another gift"); sel = -1; phase = "choose";
+}
+async function win() {
+  phase = "result"; rumble = 0; dark = 0; party = 1;
+  const g = current, p = screenOf(g, g.userData.height / 2), s0 = g.scale.x;
+  say("YES! This is the one!"); $("sub").textContent = "Found it!"; restart(flash, "go"); fanfare();
+  if (navigator.vibrate) navigator.vibrate([80, 40, 160]);
+  burst(p.x, p.y, 240, 20, 1.1); sparks(p.x, p.y, 80, 12);
+  wait(260).then(() => burst(p.x, p.y, 120, 15, .7));
+  if (!RM) { const my = gen; const rain = setInterval(() => { if (my !== gen) return clearInterval(rain); for (let i = 0; i < 5; i++) bits.push({ x: rnd(0, W), y: -15, vx: rnd(-1, 1), vy: rnd(1.5, 4), w: rnd(5, 10), h: rnd(8, 15), rot: rnd(0, 6.3), vr: rnd(-.2, .2), c: COLORS[(Math.random() * COLORS.length) | 0], life: 500, g: .03, kind: Math.random() < .25 ? 1 : 0 }); }, 90); setTimeout(() => clearInterval(rain), 5500); }
+  await tween(260, k => g.scale.setScalar(s0 * (1 + k * .7)));
+  await tween(220, k => g.scale.setScalar(s0 * 1.7 * (1 - k)), easeIn);
+  g.visible = false; g.userData.alive = false; current = null; heat = 0;
+  await wait(650);
+  found++; showPrize(found - 1, found >= PRIZES.length);
+  document.body.classList.add("done"); present.classList.add("show");
+  tone(1568, 0, .8, "sine", .1); tone(2093, .12, .9, "sine", .08);
+  await wait(1400); $("again").focus({ preventScroll: true });
+}
+function reset() {
+  gen++; tweens.clear(); bits = []; current = null; taps = 0; heat = 0; shake = 0; rumble = 0; party = 0; dark = 0; sel = -1;
+  present.classList.remove("show"); document.body.classList.remove("done");
+  for (const g of gifts) { const h = g.userData.home; g.visible = true; g.userData.alive = true; g.position.set(h.x, 0, h.z); g.rotation.set(0, h.r, 0); g.scale.setScalar(h.s); }
+  $("sub").textContent = SUB0; hint.textContent = "Tap a gift";
+  newRound(); phase = "choose";
+}
+function nextGift() {                         // back to the tree for the next gift
+  present.classList.remove("show"); document.body.classList.remove("done"); party = 0; sel = -1;
+  const left = PRIZES.length - found;
+  $("sub").textContent = (left === 1 ? "One more gift is" : left + " more gifts are") + " hiding under the tree";
+  say("Pick another gift"); phase = "choose";
+}
+$("again").addEventListener("click", () => found < PRIZES.length ? nextGift() : reset());
+
+/* ---------- bediening ---------- */
+const ray = new THREE.Raycaster(), ptr = new THREE.Vector2();
+function giftAt(e) {
+  ptr.set(e.clientX / W * 2 - 1, -(e.clientY / H) * 2 + 1); ray.setFromCamera(ptr, camera);
+  const hit = ray.intersectObjects(alive(), true)[0]; if (!hit) return null;
+  let o = hit.object; while (o && !gifts.includes(o)) o = o.parent; return o;
+}
+canvas.addEventListener("pointerdown", e => {
+  audio();
+  if (phase === "choose") { const g = giftAt(e); if (g) pick(g); }
+  else if (phase === "held") tapHeld();
+});
+canvas.addEventListener("pointermove", e => {
+  if (e.pointerType !== "mouse") return;
+  const g = phase === "choose" ? giftAt(e) : null;
+  sel = g ? gifts.indexOf(g) : -1; canvas.style.cursor = g || phase === "held" ? "pointer" : "default";
+});
+canvas.addEventListener("keydown", e => {
+  if (e.key === "Enter" || e.key === " ") { e.preventDefault(); if (phase === "held") tapHeld(); else if (phase === "choose") pick(gifts[sel] && gifts[sel].userData.alive ? gifts[sel] : alive()[0]); }
+  else if ((e.key === "ArrowRight" || e.key === "ArrowLeft") && phase === "choose") {
+    const a = alive(), cur = a.indexOf(gifts[sel]);
+    sel = gifts.indexOf(a[cur < 0 ? 0 : (cur + (e.key === "ArrowRight" ? 1 : a.length - 1)) % a.length]);
+  }
+});
+
+/* ---------- tekenlus ---------- */
+let last = performance.now(), T = 0, sway = 1, shownDark = 0, bloomNow = .32;
+function frame(now) {
+  const dt = Math.min(.05, (now - last) / 1000); last = now; T += dt;
+  for (const tw of [...tweens]) tw(now);
+
+  // camera wiegt zachtjes; staat stil zodra er een cadeau is gekozen
+  sway += ((phase === "choose" || phase === "loading" ? 1 : 0) - sway) * Math.min(1, dt * 3);
+  camera.position.set(camBase.x + Math.sin(T * .22) * .7 * sway, camBase.y + Math.sin(T * .31) * .12 * sway, camBase.z);
+  camera.lookAt(camTarget);
+
+  // sneeuw
+  for (let i = 0; i < SNOW; i++) {
+    snowPos[i * 3 + 1] -= snowVel[i] * dt * (1 + rumble * 2);
+    snowPos[i * 3] += Math.sin(T * .7 + i) * dt * .25 + rumble * dt * 3;
+    if (snowPos[i * 3 + 1] < 0) { snowPos[i * 3 + 1] = 12; snowPos[i * 3] = rnd(-14, 14); }
+    if (snowPos[i * 3] > 14) snowPos[i * 3] = -14;
+  }
+  snowGeo.attributes.position.needsUpdate = true;
+
+  // lampjes in de boom
+  if (glowMat) glowMat.emissiveIntensity = party ? 3 + Math.sin(T * 14) * 1.4 : 2.3 + Math.sin(T * 2.4) * .5 + heat;
+  glowR.intensity = 3 + Math.sin(T * 1.7) + party * 6 * (Math.sin(T * 9) > 0); glowG.intensity = 3 + Math.cos(T * 1.3) + party * 6 * (Math.sin(T * 9) < 0);
+  bloomNow += ((party ? .6 : .32 + heat * .15) - bloomNow) * Math.min(1, dt * 3); bloom.strength = bloomNow;
+
+  // treintje
+  if (train) for (const c of train) { c.g.rotation.y = trackPoint(T * 1.15 - c.off, tp); c.g.position.copy(tp); }
+
+  // cadeaus onder de boom: om de beurt een sprongetje ("kies mij!")
+  for (const g of gifts) {
+    const u = g.userData; if (!u.alive || g === current) continue;
+    const on = phase === "choose" ? 1 : 0, picked = gifts.indexOf(g) === sel ? 1 : 0;
+    u.hover += (picked - u.hover) * Math.min(1, dt * 10);
+    const hop = Math.pow(Math.max(0, Math.sin(T * 2.2 - u.i * .8)), 10) * .16 * on;
+    g.position.y = hop + u.hover * .12; g.scale.setScalar(u.home.s * (1 + u.hover * .14));
+    g.rotation.z = Math.sin(T * 9 + u.i) * .05 * (hop > .01 || picked ? 1 : 0);
+  }
+  // het gekozen cadeau zweeft, draait en schudt
+  if (current && (phase === "held" || phase === "count")) {
+    shake = Math.max(0, shake - dt * 1.6); const a = shake + rumble;
+    current.position.set(holdBase.x + rnd(-1, 1) * a * .035, holdBase.y + Math.sin(T * 2.4) * .05 + rnd(-1, 1) * a * .03, holdBase.z);
+    current.rotation.y += dt * (.9 + a * 3); current.rotation.z = Math.sin(T * 42) * a * .16; current.rotation.x = Math.cos(T * 37) * a * .08;
+    spot.position.set(holdBase.x, holdBase.y + 1, holdBase.z + 1.3);
+  }
+  spot.intensity += ((current ? 4 + heat * 4 + rumble * 4 : 0) - spot.intensity) * Math.min(1, dt * 5);
+
+  shownDark += (dark - shownDark) * Math.min(1, dt * 3);
+  vignette.style.opacity = (current && phase !== "fly" ? Math.max(.45, shownDark) : shownDark).toFixed(3);
+
+  composer.render();
+  drawFx(dt * 60);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
